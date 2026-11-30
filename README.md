@@ -3,6 +3,11 @@
 Практическая работа №4 (Client-Side Prediction, Server Reconciliation и наблюдаемая
 сетевая синхронизация), перенесённая с Unreal Engine на **UNIGINE 2.22** и **C#**.
 
+## Связанные репозитории
+
+- **MpCore** — общая библиотека движения и сетевого протокола:
+  [github.com/Yuralexer/MultiplayerPractice5-Core](https://github.com/Yuralexer/MultiplayerPractice5-Core)
+
 ## Что реализовано
 
 - **Listen Server**: один процесс одновременно является авторитетным сервером и игроком.
@@ -76,8 +81,9 @@ ArenaScene (data/Arena.world)
    └── капсулы удалённых игроков (интерполяция)
 ```
 
-Общая математика движения находится в `Mp.Core` (`D:\MyProjects\Games\UNIGINE\MpCore`),
-поэтому клиент и сервер используют один и тот же `MovementSimulator`.
+Общая математика движения и сетевой протокол находятся в отдельном репозитории
+**[MpCore](https://github.com/Yuralexer/MultiplayerPractice5-Core)**. Клиент и сервер
+используют один и тот же `MovementSimulator`, поэтому физика на обеих сторонах совпадает.
 
 ### Сетевой протокол
 
