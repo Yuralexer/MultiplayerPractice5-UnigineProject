@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<asset version="2.22.0.0">
+	<guid>2471f86d0455ff2b92f37c4a49e690f38e655c08</guid>
+	<type>file</type>
+	<hash>d216dad3395b8b9121b8e8b274e8f0494fabe91f9384eadf6b0006f4f40958c8</hash>
+	<runtimes>
+		<runtime id="2471f86d0455ff2b92f37c4a49e690f38e655c08" name="default.boot" link="0"/>
+	</runtimes>
+</asset>

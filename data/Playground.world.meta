@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<asset version="2.22.0.0">
+	<guid>805dbc8fbd9bb406dfcb77d41ed612fb57f11582</guid>
+	<type>world</type>
+	<hash>48422bd460aa154d72b09d5f3a81ac499dcb08894ebcf33b5333b97cb9f9ec2b</hash>
+	<runtimes>
+		<runtime id="805dbc8fbd9bb406dfcb77d41ed612fb57f11582" name="Playground.world" link="0"/>
+	</runtimes>
+	<parameters>
+		<parameter type="string" name="navigation_settings_path"/>
+		<parameter type="string" name="physics_settings_path"/>
+		<parameter type="string" name="render_settings_path"/>
+		<parameter type="string" name="script_name"/>
+		<parameter type="string" name="sound_settings_path"/>
+		<parameter type="string" name="viewports_settings"/>
+	</parameters>
+</asset>

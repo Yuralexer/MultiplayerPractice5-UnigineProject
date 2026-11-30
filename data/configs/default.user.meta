@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<asset version="2.22.0.0">
+	<guid>e73a3167120f0e9232a3fe8c8872db088f0cca7a</guid>
+	<type>file</type>
+	<hash>e260c0fc14f2096c49b544996cf70f33bdd8d4ba816b6224f55106e4d702a2cd</hash>
+	<runtimes>
+		<runtime id="e73a3167120f0e9232a3fe8c8872db088f0cca7a" name="default.user" link="0"/>
+	</runtimes>
+</asset>

@@ -1,0 +1,34 @@
+# --- UNIGINE: генерируемое и тяжёлое ---
+%SystemDrive%/
+.thumbnails/
+.vs/
+.vscode/
+bin/
+obj/
+ai_docs/
+
+# --- кеши редактора и движка ---
+data/.editor2/
+data/.runtimes/
+*.cache
+*.log
+editor_log*.txt
+log.txt
+
+# --- Visual Studio / IDE ---
+.idea/
+*.suo
+*.userosscache
+*.sln.docstates
+*.DotSettings.user
+*.csproj.user
+
+# --- ОС ---
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- AI-файлы (если не хочешь хранить их в репозитории) ---
+AGENTS.md
+CLAUDE.md
+copilot-instructions.md

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<asset version="2.22.0.0">
+	<guid>95b3f2f76c699766c832f2c6794081bcfd5271bd</guid>
+	<type>material_graph</type>
+	<hash>187055120b0b4ad03c74a2e1eb0b4b1acfe685cc118b73af870653149172cab4</hash>
+	<runtimes>
+		<runtime id="95b3f2f76c699766c832f2c6794081bcfd5271bd" name="cylinder_mesh_base.mgraph" link="0"/>
+		<runtime id="bba5eb01e0c58e048bc33168ba84cee2fff52af7" name="cylinder_mesh_base" link="1" type="5"/>
+	</runtimes>
+</asset>

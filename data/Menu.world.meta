@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<asset version="2.22.0.0">
+	<guid>6672ad8590c253582f90a95cb6828ef43c1f66db</guid>
+	<type>file</type>
+	<hash>3841a183ee8f2bfdb73eb2e67be86d30bbd3487d8bd74ccb9ef8f27910104a4d</hash>
+	<runtimes>
+		<runtime id="6672ad8590c253582f90a95cb6828ef43c1f66db" name="Menu.world" link="0"/>
+	</runtimes>
+	<parameters>
+		<parameter type="string" name="navigation_settings_path"/>
+		<parameter type="string" name="physics_settings_path"/>
+		<parameter type="string" name="render_settings_path"/>
+		<parameter type="string" name="script_name"/>
+		<parameter type="string" name="sound_settings_path"/>
+		<parameter type="string" name="viewports_settings"/>
+	</parameters>
+</asset>

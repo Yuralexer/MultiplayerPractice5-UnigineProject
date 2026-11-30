@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<asset version="2.22.0.0">
+	<guid>64567183ae4ba3dc2dbbd5a200a1658553bf6d69</guid>
+	<type>mesh</type>
+	<hash>37fa925cf93018ae117ce09c9bffedda5f02446fbd9afe6e4e46b9220f648353</hash>
+	<runtimes>
+		<runtime id="64567183ae4ba3dc2dbbd5a200a1658553bf6d69" name="box_2.mesh" link="0" type="1"/>
+	</runtimes>
+	<parameters>
+		<parameter type="string" name="lightmaps"/>
+		<parameter type="int" name="resolution">3</parameter>
+		<parameter type="float" name="scale">1</parameter>
+		<parameter type="bool" name="unchanged">1</parameter>
+		<parameter type="bool" name="unwrap_uv_ch_0">0</parameter>
+		<parameter type="bool" name="unwrap_uv_ch_1">1</parameter>
+		<parameter type="int" name="uv_ch">1</parameter>
+		<parameter type="bool" name="vertex_cache">1</parameter>
+	</parameters>
+</asset>

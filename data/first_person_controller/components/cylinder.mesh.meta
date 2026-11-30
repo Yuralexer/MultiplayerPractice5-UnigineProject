@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<asset version="2.22.0.0">
+	<guid>103192d948c2e0ba7e109fa6abd391aa46106e84</guid>
+	<type>mesh</type>
+	<hash>39eb15936ed35abc3c38b2d318d929234ff190aa88ba3a9b966b546efcc5018c</hash>
+	<runtimes>
+		<runtime id="103192d948c2e0ba7e109fa6abd391aa46106e84" name="cylinder.mesh" link="0" type="1"/>
+	</runtimes>
+	<parameters>
+		<parameter type="string" name="lightmaps"/>
+		<parameter type="int" name="resolution">3</parameter>
+		<parameter type="float" name="scale">1</parameter>
+		<parameter type="bool" name="unchanged">1</parameter>
+		<parameter type="bool" name="unwrap_uv_ch_0">0</parameter>
+		<parameter type="bool" name="unwrap_uv_ch_1">1</parameter>
+		<parameter type="int" name="uv_ch">1</parameter>
+		<parameter type="bool" name="vertex_cache">1</parameter>
+	</parameters>
+</asset>

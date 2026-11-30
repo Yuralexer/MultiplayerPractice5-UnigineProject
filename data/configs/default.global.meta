@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<asset version="2.22.0.0">
+	<guid>4b9cfef17aee46e9d72f269ebbdeb9969035abbc</guid>
+	<type>file</type>
+	<hash>ffe7ffd02fe8306e7e7ac90957bf43558dff2cbd5a5c39c8799fdef83c91276e</hash>
+	<runtimes>
+		<runtime id="4b9cfef17aee46e9d72f269ebbdeb9969035abbc" name="default.global" link="0"/>
+	</runtimes>
+</asset>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<asset version="2.22.0.0">
+	<guid>e2ced86196bbd067352ac6ceb763858b7efb7e6c</guid>
+	<type>file</type>
+	<hash>b52f38d2fb3c73aac4b70b61ba55802c77e66e20563232f4d4370f3528916938</hash>
+	<runtimes>
+		<runtime id="e2ced86196bbd067352ac6ceb763858b7efb7e6c" name="Arena.world" link="0"/>
+	</runtimes>
+</asset>

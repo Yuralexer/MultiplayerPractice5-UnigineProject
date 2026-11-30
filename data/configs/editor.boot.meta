@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<asset version="2.22.0.0">
+	<guid>1a56e9a7538acbc8cf1df8b63d6e8ca0a2abcced</guid>
+	<type>file</type>
+	<hash>dd89436d43de4e66cc152c9b0dbad3830a54c8879551b97abf9ee9095b96e9b1</hash>
+	<runtimes>
+		<runtime id="1a56e9a7538acbc8cf1df8b63d6e8ca0a2abcced" name="editor.boot" link="0"/>
+	</runtimes>
+</asset>

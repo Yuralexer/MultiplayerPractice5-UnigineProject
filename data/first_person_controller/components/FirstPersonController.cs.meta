@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<asset version="2.22.0.0">
+	<guid>0267e4ade74ad6e47bc14aa521c653b5d4225fd5</guid>
+	<type>component</type>
+	<hash>5321b6e5d856757019539efd4ab8a1f5836ff2cf901cf27c342dc0ea5e273a71</hash>
+	<runtimes>
+		<runtime id="0267e4ade74ad6e47bc14aa521c653b5d4225fd5" name="FirstPersonController.cs" link="0"/>
+		<runtime id="11b5afa05cf2f64b284e81a8de17265960120e43" name="FirstPersonController.prop" link="1" type="4"/>
+	</runtimes>
+</asset>

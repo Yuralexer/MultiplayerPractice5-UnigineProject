@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<asset version="2.22.0.0">
+	<guid>196c601fdbfc17257d44a64e2917c12761223ca5</guid>
+	<type>component</type>
+	<hash>cd890bd56df3731e0eca9e34d7b2edea901608f8bbeed2368e6b8cf6658c04bc</hash>
+	<runtimes>
+		<runtime id="196c601fdbfc17257d44a64e2917c12761223ca5" name="PlayerMovementComponent.cs" link="0"/>
+		<runtime id="fe5f6f051d72e49e592ecfc21e6ebe91bb72c5c0" name="PlayerMovementComponent.prop" link="1" type="4"/>
+	</runtimes>
+</asset>

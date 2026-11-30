@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<asset version="2.22.0.0">
+	<guid>8216af09962c9182a482c19630b1299e9f2b94f4</guid>
+	<type>component</type>
+	<hash>f5e132db43352e3a043e6f6953cfbbd3b30642505897d14e7602ec8a7e6162f9</hash>
+	<runtimes>
+		<runtime id="8216af09962c9182a482c19630b1299e9f2b94f4" name="PlayerController.cs" link="0"/>
+		<runtime id="f4bafaad32f170cfa276bce4fc4999b83ad2bbc3" name="PlayerController.prop" link="1" type="4"/>
+	</runtimes>
+</asset>

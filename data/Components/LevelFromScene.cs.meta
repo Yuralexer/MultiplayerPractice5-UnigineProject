@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<asset version="2.22.0.0">
+	<guid>c1ea31377954c5567227a89c4f939a23a6f7d40a</guid>
+	<type>component</type>
+	<hash>f0a5d007e22bf9341a40c84398c0369ad3d7d56dd7937bdf13361bde93e6cf6c</hash>
+	<runtimes>
+		<runtime id="c1ea31377954c5567227a89c4f939a23a6f7d40a" name="LevelFromScene.cs" link="0"/>
+		<runtime id="27d190bb5bfe13cb34ff70fada5cac882a7ab3e1" name="LevelFromScene.prop" link="1" type="4"/>
+	</runtimes>
+</asset>
