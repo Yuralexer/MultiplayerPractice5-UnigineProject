@@ -60,10 +60,10 @@ Push-Based Replication по версии объекта, квантование 
 
 | Режим | Объектов в снимке | Трафик |
 |---|---|---|
-| Baseline | 60 | ≈ 21.5 KB/s |
-| Optimized | 11 | ≈ 3.0 KB/s |
+| Baseline | 60 | ≈ 21.0 KB/s |
+| Optimized | 5–11 | ≈ 3.0–3.7 KB/s |
 
-Снижение — **около 86%**. Подробности:
+Снижение — **около 82–86%**. Подробности:
 
 - [docs/Replication_Baseline.md](docs/Replication_Baseline.md)
 - [docs/Replication_Optimization.md](docs/Replication_Optimization.md)
