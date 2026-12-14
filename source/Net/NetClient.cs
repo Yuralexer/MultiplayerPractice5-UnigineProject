@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
@@ -37,6 +38,7 @@ public sealed class NetClient : IDisposable
     private readonly List<HistoryEntry> _history = new();
     private readonly List<SnapshotFrame> _frames = new();
     private readonly MovementConfig _config = MovementConfig.Default;
+    private SecureSession _crypto;
     private volatile bool _running;
     private double _helloTimer;
     private double _pingTimer;
@@ -48,6 +50,7 @@ public sealed class NetClient : IDisposable
 
     public string PlayerName = "Player";
     public bool HasWelcome { get; private set; }
+    public bool IsEncrypted => _crypto != null && _crypto.IsReady;
     public bool Disconnected { get; private set; }
     public string LastReject { get; private set; }
     public byte PlayerId { get; private set; }
@@ -90,6 +93,7 @@ public sealed class NetClient : IDisposable
     public void Connect(string host, int port, string playerName)
     {
         PlayerName = playerName;
+        _crypto = new SecureSession();
         _socket.Connect(host, port);
         _running = true;
         _receiveThread = new Thread(ReceiveLoop) { IsBackground = true, Name = "MpClientRx" };
@@ -149,7 +153,16 @@ public sealed class NetClient : IDisposable
         _emulator.FlushInbound(Stopwatch.GetTimestamp(), HandleDatagram);
         _emulator.FlushOutbound(Stopwatch.GetTimestamp(), SendDirect);
 
-        if (!HasWelcome && !Disconnected)
+        if (!_crypto.IsReady)
+        {
+            _helloTimer += frameSeconds;
+            if (_helloTimer >= 0.25)
+            {
+                _helloTimer = 0;
+                SendKeyExchange();
+            }
+        }
+        else if (!HasWelcome && !Disconnected)
         {
             _helloTimer += frameSeconds;
             if (_helloTimer >= 0.25)
@@ -202,6 +215,39 @@ public sealed class NetClient : IDisposable
     }
 
     private void HandleDatagram(byte[] data)
+    {
+        if (data.Length < 1 || data.Length > NetProtocol.MaxDatagramSize) return;
+        try
+        {
+            using var reader = Wire.Reader(data);
+            PacketType type = (PacketType)reader.ReadByte();
+            if (type == PacketType.KeyExchange)
+            {
+                HandleKeyExchange(reader);
+                return;
+            }
+            if (type == PacketType.Encrypted)
+            {
+                if (_crypto == null || !_crypto.IsReady) return;
+                uint sequence = reader.ReadUInt32();
+                int length = reader.ReadUInt16();
+                if (length <= 0 || length > NetProtocol.MaxDatagramSize) return;
+                byte[] sealedData = reader.ReadBytes(length);
+                if (!_crypto.TryOpen(sequence, sealedData, Wire.EncryptedAad(sequence), out byte[] plaintext))
+                {
+                    Log?.Invoke("AUTH_FAIL: пакет не прошёл проверку");
+                    return;
+                }
+                HandlePlain(plaintext);
+            }
+        }
+        catch (Exception)
+        {
+            // Ignore malformed packets.
+        }
+    }
+
+    private void HandlePlain(byte[] data)
     {
         if (data.Length < 1 || data.Length > NetProtocol.MaxDatagramSize) return;
         try
@@ -431,7 +477,10 @@ public sealed class NetClient : IDisposable
 
     private void SendRaw(byte[] data)
     {
-        _emulator.QueueOutbound(data, Stopwatch.GetTimestamp());
+        if (_crypto == null || !_crypto.IsReady) return;
+        uint sequence = _crypto.NextSequence;
+        byte[] sealedData = _crypto.Seal(data, Wire.EncryptedAad(sequence));
+        _emulator.QueueOutbound(Wire.SerializeEncrypted(sequence, sealedData), Stopwatch.GetTimestamp());
     }
 
     private void SendDirect(byte[] data)
@@ -446,17 +495,53 @@ public sealed class NetClient : IDisposable
         }
     }
 
+    private void SendKeyExchange()
+    {
+        if (_crypto == null) return;
+        SendDirect(Wire.SerializeKeyExchange(new KeyExchangePacket(_crypto.PublicKey)));
+    }
+
+    private void HandleKeyExchange(BinaryReader reader)
+    {
+        byte version = reader.ReadByte();
+        if (version != NetProtocol.Version) return;
+        int length = reader.ReadUInt16();
+        if (length <= 0 || length > 256) return;
+        byte[] publicKey = reader.ReadBytes(length);
+        if (_crypto == null || _crypto.IsReady) return;
+        try
+        {
+            _crypto.DeriveKey(publicKey);
+            Log?.Invoke("Ключи: сессия установлена");
+        }
+        catch (Exception e)
+        {
+            Log?.Invoke("Ключи: ошибка " + e.Message);
+        }
+    }
+
     private static double NowSeconds() => (double)Stopwatch.GetTimestamp() / Stopwatch.Frequency;
 
     public void Dispose()
     {
         if (!_running) return;
-        try { SendDirect(Wire.SerializeDisconnect()); } catch { }
+        try
+        {
+            if (_crypto != null && _crypto.IsReady)
+            {
+                uint sequence = _crypto.NextSequence;
+                byte[] sealedData = _crypto.Seal(Wire.SerializeDisconnect(), Wire.EncryptedAad(sequence));
+                SendDirect(Wire.SerializeEncrypted(sequence, sealedData));
+            }
+        }
+        catch { }
         _running = false;
         try { _socket.Close(); } catch { }
         try { _receiveThread?.Join(300); } catch { }
         _socket.Dispose();
         _history.Clear();
         _frames.Clear();
+        _crypto?.Dispose();
+        _crypto = null;
     }
 }

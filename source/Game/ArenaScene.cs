@@ -457,7 +457,8 @@ public sealed class ArenaScene
 
         string role = _net.Server != null ? "Listen Server" : "Client";
         int players = _net.Server != null ? _net.Server.PlayerCount : _remoteCount + 1;
-        _statusLabel.Text = $"{role} • игрок #{_client.PlayerId} • {players} в сессии";
+        _statusLabel.Text = $"{role} • игрок #{_client.PlayerId} • {players} в сессии • " +
+            (_client.IsEncrypted ? "AES-256-GCM" : "ключи...");
 
         string emu = _client.OutLatencyMs <= 0 && _client.LossPercent <= 0
             ? "выкл."

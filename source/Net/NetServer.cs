@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
@@ -40,6 +41,7 @@ public sealed class NetServer : IDisposable
     {
         public byte[] Data;
         public IPEndPoint Endpoint;
+        public bool Decrypted;
         public Incoming(byte[] data, IPEndPoint endpoint) { Data = data; Endpoint = endpoint; }
     }
 
@@ -83,6 +85,7 @@ public sealed class NetServer : IDisposable
     private readonly Thread _receiveThread;
     private readonly ConcurrentQueue<Incoming> _inbox = new();
     private readonly Dictionary<IPEndPoint, ServerPlayer> _players = new();
+    private readonly Dictionary<IPEndPoint, SecureSession> _sessions = new();
     private readonly List<(IPEndPoint Endpoint, string Name)> _pending = new();
     private readonly List<ServerActor> _actors = new();
     private readonly Dictionary<(int, int), List<ServerActor>> _actorCells = new();
@@ -249,6 +252,24 @@ public sealed class NetServer : IDisposable
         {
             using var reader = Wire.Reader(data);
             PacketType type = (PacketType)reader.ReadByte();
+
+            if (type == PacketType.KeyExchange)
+            {
+                HandleKeyExchange(reader, incoming.Endpoint);
+                return;
+            }
+
+            if (type == PacketType.Encrypted)
+            {
+                if (!incoming.Decrypted)
+                    DecryptAndHandle(reader, incoming.Endpoint, now);
+                return;
+            }
+
+            // Everything except the key exchange must be encrypted.
+            if (!incoming.Decrypted)
+                return;
+
             switch (type)
             {
                 case PacketType.Hello:
@@ -318,8 +339,56 @@ public sealed class NetServer : IDisposable
         }
     }
 
+    private void HandleKeyExchange(BinaryReader reader, IPEndPoint endpoint)
+    {
+        byte version = reader.ReadByte();
+        if (version != NetProtocol.Version) return;
+        int length = reader.ReadUInt16();
+        if (length <= 0 || length > 256) return;
+        byte[] publicKey = reader.ReadBytes(length);
+
+        SecureSession session = _sessions.GetValueOrDefault(endpoint);
+        if (session == null)
+        {
+            session = new SecureSession();
+            _sessions[endpoint] = session;
+        }
+        if (!session.IsReady)
+        {
+            try
+            {
+                session.DeriveKey(publicKey);
+                Log?.Invoke($"Ключи: сессия с {endpoint} установлена");
+            }
+            catch (Exception e)
+            {
+                Log?.Invoke($"Ключи: ошибка обмена с {endpoint}: {e.Message}");
+            }
+        }
+        SendDirect(Wire.SerializeKeyExchange(new KeyExchangePacket(session.PublicKey)), endpoint);
+    }
+
+    private void DecryptAndHandle(BinaryReader reader, IPEndPoint endpoint, double now)
+    {
+        SecureSession session = _sessions.GetValueOrDefault(endpoint);
+        if (session == null || !session.IsReady) return;
+        uint sequence = reader.ReadUInt32();
+        int length = reader.ReadUInt16();
+        if (length <= 0 || length > NetProtocol.MaxDatagramSize) return;
+        byte[] sealedData = reader.ReadBytes(length);
+        byte[] aad = Wire.EncryptedAad(sequence);
+        if (!session.TryOpen(sequence, sealedData, aad, out byte[] plaintext))
+        {
+            Log?.Invoke($"AUTH_FAIL: отклонён пакет от {endpoint}");
+            return;
+        }
+        HandleDatagram(new Incoming(plaintext, endpoint) { Decrypted = true }, now);
+    }
+
     private void TryAddPlayer(IPEndPoint endpoint, string name)
     {
+        if (!_sessions.TryGetValue(endpoint, out SecureSession session) || !session.IsReady)
+            return;
         if (_level == null)
         {
             _pending.RemoveAll(p => p.Endpoint.Equals(endpoint));
@@ -371,7 +440,16 @@ public sealed class NetServer : IDisposable
         Send(Wire.SerializeWelcome(welcome), player.Endpoint);
     }
 
-    private void Send(byte[] data, IPEndPoint endpoint)
+    private void Send(byte[] plaintext, IPEndPoint endpoint)
+    {
+        SecureSession session = _sessions.GetValueOrDefault(endpoint);
+        if (session == null || !session.IsReady) return;
+        uint sequence = session.NextSequence;
+        byte[] sealedData = session.Seal(plaintext, Wire.EncryptedAad(sequence));
+        SendDirect(Wire.SerializeEncrypted(sequence, sealedData), endpoint);
+    }
+
+    private void SendDirect(byte[] data, IPEndPoint endpoint)
     {
         try
         {
@@ -555,6 +633,8 @@ public sealed class NetServer : IDisposable
         if (reason == "timeout")
             Send(Wire.SerializeReject(new RejectPacket("Сервер не отвечает: таймаут")), player.Endpoint);
         _players.Remove(player.Endpoint);
+        if (_sessions.Remove(player.Endpoint, out SecureSession session))
+            session.Dispose();
         Log?.Invoke($"Игрок #{player.Id} отключился ({reason})");
         PlayerLeft?.Invoke(player.Id, reason);
     }
@@ -570,5 +650,8 @@ public sealed class NetServer : IDisposable
         _socket.Dispose();
         _players.Clear();
         _pending.Clear();
+        foreach (SecureSession session in _sessions.Values)
+            session.Dispose();
+        _sessions.Clear();
     }
 }

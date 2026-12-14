@@ -74,6 +74,24 @@ Push-Based Replication по версии объекта, квантование 
 $env:MP_REPLICATION="Baseline"   # или Optimized
 ~~~
 
+## Практика 6 — шифрование UDP и защита от DDoS
+
+Ветка: feature/practice-6 (создана от feature/practice-5).
+
+- Обмен ключами ECDH (NIST P-256) + HKDF-SHA256 при первом соединении.
+  X25519 в .NET 8 недоступен, поэтому выбрана P-256; ограничение описано в отчёте.
+- Все игровые пакеты после KEY_EXCHANGE идут в AES-256-GCM:
+  открытый заголовок type+sequence, 12-байтовый nonce, 16-байтовый tag.
+- Nonce = 4 случайных байта сессии + 64-битный счётчик, без rand() на пакет.
+- Повторные/старые sequence отклоняются; подмена байта даёт AUTH_FAIL.
+- HUD показывает AES-256-GCM.
+- Cloudflare Spectrum: пошаговая инструкция и шаблон скриншотов.
+
+Документы:
+
+- [docs/Security.md](docs/Security.md)
+- [docs/Cloudflare_Spectrum_Setup.md](docs/Cloudflare_Spectrum_Setup.md)
+
 ## Запуск
 
 1. Открыть проект в UNIGINE Editor и дать ему пересобрать C# (или выполнить
