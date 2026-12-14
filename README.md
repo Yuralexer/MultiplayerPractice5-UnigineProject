@@ -166,6 +166,7 @@ ArenaScene (data/Arena.world)
 - [docs/Prediction_Test_Matrix.md](docs/Prediction_Test_Matrix.md)
 - [media/README.md](media/README.md)
 - [Как устроен проект — простое объяснение (PDF)](<docs/Как_устроен_проект.pdf>)
+- [Практики 5-6: теория, выбор решений и запуск (PDF)](<docs/Практики_5_6_теория_и_запуск.pdf>)
 
 ## Известные ограничения сборки
 
