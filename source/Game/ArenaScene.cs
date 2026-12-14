@@ -21,6 +21,8 @@ public sealed class ArenaScene
 
     private readonly FixedTicker _ticker = new(6);
     private readonly Dictionary<byte, ObjectMeshDynamic> _capsules = new();
+    private readonly Dictionary<ushort, ObjectMeshDynamic> _actorNodes = new();
+    private readonly Dictionary<ushort, Vec3> _actorTargets = new();
     private readonly List<ServerSpawn> _spawnPoints = new();
 
     private NetworkService _net;
@@ -44,6 +46,7 @@ public sealed class ArenaScene
     private bool _dashLatch;
     private bool _forceDash;
     private int _remoteCount;
+    private int _replicatedActors;
 
     public void Init()
     {
@@ -77,6 +80,8 @@ public sealed class ArenaScene
 
         _client = _net.Client;
         _client?.SetLevel(_level);
+        if (_client != null)
+            CreateActorProps();
 
         Input.MouseHandle = Input.MOUSE_HANDLE.GRAB;
         Input.MouseCursorHide = true;
@@ -179,7 +184,7 @@ public sealed class ArenaScene
 
         _helpLabel = new WidgetLabel(_gui,
             "P — предсказание    1 — 100 мс / 0%    2 — 175 мс / 4%    0 — без эмуляции\n" +
-            "F8 — рывок в обход кулдауна    F9 — вызвать расхождение    F10 — в меню");
+            "R — режим репликации    F8 — рывок в обход кулдауна    F9 — расхождение    F10 — меню");
         _helpLabel.FontSize = 13;
         _hud.AddChild(_helpLabel, Gui.ALIGN_EXPAND);
 
@@ -247,6 +252,7 @@ public sealed class ArenaScene
 
         UpdateCamera();
         UpdateRemotePlayers();
+        UpdateActors();
         UpdateHud();
     }
 
@@ -276,6 +282,15 @@ public sealed class ArenaScene
         {
             _client.ForceDivergence();
             Log.Message("Debug: вызвано локальное расхождение\n");
+        }
+
+        if (Input.IsKeyDown(Input.KEY.R))
+        {
+            ReplicationMode next = _client.ServerReplicationMode == ReplicationMode.Optimized
+                ? ReplicationMode.Baseline
+                : ReplicationMode.Optimized;
+            _client.RequestReplicationToggle(next);
+            Log.Message($"Репликация: запрошен режим {next}\n");
         }
 
         if (Input.IsKeyDown(Input.KEY.F10))
@@ -384,6 +399,47 @@ public sealed class ArenaScene
         }
     }
 
+    private void CreateActorProps()
+    {
+        foreach (ArenaActorDescriptor descriptor in ArenaActors.CreateDescriptors())
+        {
+            ObjectMeshDynamic box = Primitives.CreateBox(new vec3(descriptor.Size, descriptor.Size, descriptor.Size));
+            box.Name = $"ReplicatedActor_{descriptor.Id}";
+            box.WorldPosition = new vec3(
+                (float)descriptor.Spawn.X,
+                (float)descriptor.Spawn.Y,
+                (float)descriptor.Spawn.Z);
+            vec4 color = descriptor.Static
+                ? new vec4(0.45f, 0.55f, 0.65f, 1.0f)
+                : new vec4(0.95f, 0.55f, 0.18f, 1.0f);
+            box.SetMaterialParameterFloat4("albedo_color", color, 0);
+            _actorNodes[descriptor.Id] = box;
+            _actorTargets[descriptor.Id] = descriptor.Spawn;
+        }
+        Log.Message($"ArenaScene: создано {_actorNodes.Count} сетевых объектов\n");
+    }
+
+    private void UpdateActors()
+    {
+        ActorSnapshot[] actors = _client.GetActorStates();
+        _replicatedActors = actors.Length;
+        foreach (ActorSnapshot actor in actors)
+            _actorTargets[actor.Id] = actor.Position;
+
+        float blend = MathLib.Clamp(Unigine.Game.IFps * 12.0f, 0.0f, 1.0f);
+        foreach (var pair in _actorNodes)
+        {
+            if (!_actorTargets.TryGetValue(pair.Key, out Vec3 target)) continue;
+            vec3 current = pair.Value.WorldPosition;
+            vec3 destination = new vec3((float)target.X, (float)target.Y, (float)target.Z);
+            vec3 next = new vec3(
+                current.x + (destination.x - current.x) * blend,
+                current.y + (destination.y - current.y) * blend,
+                current.z + (destination.z - current.z) * blend);
+            pair.Value.WorldPosition = next;
+        }
+    }
+
     private static vec4 ColorFor(byte id)
     {
         float h = (id * 0.17f) % 1.0f;
@@ -414,7 +470,7 @@ public sealed class ArenaScene
 
         _statsLabel.Text =
             string.Format(CultureInfo.InvariantCulture,
-                "Ping: {0:0} мс\nПредсказание: {1}\nЭмуляция: {2}\nКоррекций: {3} (последняя {4:0.00} м)\nSeq: {5} / ack {6}, в полёте {7}",
+                "Ping: {0:0} мс\nПредсказание: {1}\nЭмуляция: {2}\nКоррекций: {3} (последняя {4:0.00} м)\nSeq: {5} / ack {6}, в полёте {7}\nОбъектов: {8}, в снимке: {9}, режим: {10}\nСервер: {11:0.0} KB/s",
                 _client.PingMs,
                 _client.PredictionEnabled ? "ВКЛ" : "ВЫКЛ",
                 emu,
@@ -422,7 +478,11 @@ public sealed class ArenaScene
                 _client.LastCorrectionError,
                 _client.InputSeq,
                 _client.LastAck,
-                _client.PendingInputs) + serverEvent;
+                _client.PendingInputs,
+                _actorNodes.Count,
+                _replicatedActors,
+                _client.ServerReplicationMode == ReplicationMode.Baseline ? "BASELINE" : "OPTIMIZED",
+                _client.ServerKbps) + serverEvent;
     }
 
     public void Shutdown()
@@ -440,6 +500,10 @@ public sealed class ArenaScene
         foreach (ObjectMeshDynamic capsule in _capsules.Values)
             capsule.DeleteLater();
         _capsules.Clear();
+        foreach (ObjectMeshDynamic actor in _actorNodes.Values)
+            actor.DeleteLater();
+        _actorNodes.Clear();
+        _actorTargets.Clear();
 
         _camera?.DeleteLater();
         _camera = null;

@@ -8,11 +8,32 @@ using System.Net.Sockets;
 using System.Threading;
 using Mp.Core.Movement;
 using Mp.Core.Net;
+using MultiplayerPractice.Game;
 
 namespace MultiplayerPractice.Net;
 
 public readonly record struct ServerSpawn(Vec3 Position, ushort Yaw);
 
+public enum ReplicationMode : byte
+{
+    Baseline = 0,
+    Optimized = 1,
+}
+
+/// <summary>Simple 10 m spatial grid used by the Replication Graph pass.</summary>
+public static class ReplicationGrid
+{
+    public const float CellSize = 10.0f;
+
+    public static (int X, int Y) Cell(Vec3 position) =>
+        ((int)Math.Floor(position.X / CellSize), (int)Math.Floor(position.Y / CellSize));
+}
+
+/// <summary>
+/// Authoritative UDP server. Besides player movement it replicates a set of
+/// arena props: baseline sends every prop to everyone, optimized mode uses
+/// spatial relevance, dormancy, dirty flags, quantization and lower update rates.
+/// </summary>
 public sealed class NetServer : IDisposable
 {
     private sealed class Incoming
@@ -32,6 +53,10 @@ public sealed class NetServer : IDisposable
         public byte LastEvents;
         public double LastSeen;
         public readonly SortedDictionary<uint, MoveInput> Buffer = new();
+        public readonly HashSet<ushort> SentStaticActors = new();
+        public readonly Dictionary<ushort, uint> LastActorVersion = new();
+        public readonly Dictionary<ushort, uint> LastActorTick = new();
+        public int LastActorSentCount;
         public ServerPlayer(byte id, IPEndPoint endpoint, PlayerState state)
         {
             Id = id;
@@ -40,11 +65,27 @@ public sealed class NetServer : IDisposable
         }
     }
 
+    private sealed class ServerActor
+    {
+        public ushort Id;
+        public Vec3 Position;
+        public ushort YawQ;
+        public bool Static;
+        public Vec3 Center;
+        public double Radius;
+        public double AngularSpeed;
+        public double Phase;
+        public float Size;
+        public uint Version;
+    }
+
     private readonly UdpClient _socket;
     private readonly Thread _receiveThread;
     private readonly ConcurrentQueue<Incoming> _inbox = new();
     private readonly Dictionary<IPEndPoint, ServerPlayer> _players = new();
     private readonly List<(IPEndPoint Endpoint, string Name)> _pending = new();
+    private readonly List<ServerActor> _actors = new();
+    private readonly Dictionary<(int, int), List<ServerActor>> _actorCells = new();
     private readonly MovementConfig _config = MovementConfig.Default;
     private readonly int _port;
     private volatile bool _running;
@@ -54,6 +95,10 @@ public sealed class NetServer : IDisposable
     private double _timeoutTimer;
     private uint _tick;
     private byte _nextId = 1;
+    private long _bytesWindow;
+    private long _bytesTotal;
+    private double _outKbps;
+    private int _lastActorsSent;
 
     public Action<string> Log;
     public Action<byte, string> PlayerJoined;
@@ -62,6 +107,12 @@ public sealed class NetServer : IDisposable
     public int Port => _port;
     public int PlayerCount => _players.Count;
     public uint CurrentTick => _tick;
+    public int ActorCount => _actors.Count;
+    public double OutKbps => _outKbps;
+    public long BytesTotal => _bytesTotal;
+    public int LastActorsSent => _lastActorsSent;
+    public ReplicationMode ReplicationMode { get; set; } = ReplicationMode.Optimized;
+    public bool IsRunning => _running;
 
     public bool TryGetPlayerState(byte id, out PlayerState state)
     {
@@ -76,7 +127,6 @@ public sealed class NetServer : IDisposable
         state = default;
         return false;
     }
-    public bool IsRunning => _running;
 
     public NetServer(int port)
     {
@@ -117,6 +167,36 @@ public sealed class NetServer : IDisposable
     {
         _level = level;
         _spawns = spawns;
+        if (_actors.Count == 0)
+        {
+            foreach (ArenaActorDescriptor descriptor in ArenaActors.CreateDescriptors())
+            {
+                _actors.Add(new ServerActor
+                {
+                    Id = descriptor.Id,
+                    Position = descriptor.Spawn,
+                    YawQ = 0,
+                    Static = descriptor.Static,
+                    Center = descriptor.Center,
+                    Radius = descriptor.Radius,
+                    AngularSpeed = descriptor.AngularSpeed,
+                    Phase = descriptor.Phase,
+                    Size = descriptor.Size,
+                });
+            }
+            Log?.Invoke($"Репликация: {_actors.Count} объектов ({ArenaActors.StaticCount} статических, {ArenaActors.DynamicCount} динамических)");
+            foreach (ServerActor actor in _actors)
+            {
+                (int x, int y) cell = ReplicationGrid.Cell(actor.Position);
+                if (!_actorCells.TryGetValue(cell, out List<ServerActor> list))
+                {
+                    list = new List<ServerActor>();
+                    _actorCells[cell] = list;
+                }
+                list.Add(actor);
+            }
+        }
+
         for (int i = _pending.Count - 1; i >= 0; i--)
         {
             var pending = _pending[i];
@@ -200,8 +280,8 @@ public sealed class NetServer : IDisposable
                     if (!_players.TryGetValue(incoming.Endpoint, out ServerPlayer player)) return;
                     player.LastSeen = now;
                     uint seq = reader.ReadUInt32();
-                    reader.ReadUInt32(); // client tick
-                    reader.ReadDouble(); // client time (unused by server)
+                    reader.ReadUInt32();
+                    reader.ReadDouble();
                     MoveInput current = Wire.ReadMove(reader);
                     MoveInput prev1 = Wire.ReadMove(reader);
                     MoveInput prev2 = Wire.ReadMove(reader);
@@ -215,6 +295,13 @@ public sealed class NetServer : IDisposable
                     uint id = reader.ReadUInt32();
                     double time = reader.ReadDouble();
                     Send(Wire.SerializePong(new PongPacket(id, time)), incoming.Endpoint);
+                    break;
+                }
+                case PacketType.ReplicationToggle:
+                {
+                    byte mode = reader.ReadByte();
+                    ReplicationMode = mode == 0 ? ReplicationMode.Baseline : ReplicationMode.Optimized;
+                    Log?.Invoke($"Режим репликации: {ReplicationMode}");
                     break;
                 }
                 case PacketType.Disconnect:
@@ -289,6 +376,8 @@ public sealed class NetServer : IDisposable
         try
         {
             _socket.Send(data, data.Length, endpoint);
+            _bytesWindow += data.Length;
+            _bytesTotal += data.Length;
         }
         catch (Exception)
         {
@@ -299,11 +388,29 @@ public sealed class NetServer : IDisposable
     private void TickOnce()
     {
         _tick++;
+        UpdateActors();
         foreach (ServerPlayer player in _players.Values)
             StepPlayer(player);
 
         if (_tick % (NetProtocol.TickRate / NetProtocol.SnapshotRate) == 0)
             SendSnapshots();
+    }
+
+    private void UpdateActors()
+    {
+        double time = _tick * Mp.Core.Movement.Tick.Dt;
+        foreach (ServerActor actor in _actors)
+        {
+            if (actor.Static) continue;
+            double angle = actor.Phase + time * actor.AngularSpeed;
+            actor.Position = new Vec3(
+                actor.Center.X + Math.Cos(angle) * actor.Radius,
+                actor.Center.Y + Math.Sin(angle) * actor.Radius,
+                0.8);
+            actor.YawQ = MoveInput.YawFromRadians(angle + Math.PI / 2.0);
+            if (_tick % 3 == 0)
+                actor.Version++;
+        }
     }
 
     private void StepPlayer(ServerPlayer player)
@@ -337,8 +444,99 @@ public sealed class NetServer : IDisposable
             .OrderBy(p => p.Id)
             .Select(p => new PlayerSnapshot(p.Id, p.LastApplied, p.State, p.LastEvents))
             .ToArray();
-        var snapshot = new SnapshotPacket { ServerTick = _tick, Players = players };
-        byte[] data = Wire.SerializeSnapshot(snapshot);
+
+        _lastActorsSent = 0;
+        foreach (ServerPlayer player in _players.Values)
+        {
+            ActorSnapshot[] actors = BuildActorsFor(player);
+            _lastActorsSent = Math.Max(_lastActorsSent, actors.Length);
+            var snapshot = new SnapshotPacket
+            {
+                ServerTick = _tick,
+                Players = players,
+                ActorEncoding = ReplicationMode == ReplicationMode.Baseline ? ActorEncoding.Baseline : ActorEncoding.Quantized,
+                Actors = actors,
+            };
+            Send(Wire.SerializeSnapshot(snapshot), player.Endpoint);
+            player.LastActorSentCount = actors.Length;
+        }
+
+        if (_tick % NetProtocol.TickRate == 0)
+        {
+            _outKbps = _bytesWindow / 1024.0;
+            _bytesWindow = 0;
+            SendStats();
+            if (_tick % (NetProtocol.TickRate * 5) == 0)
+                Log?.Invoke($"Трафик: mode={ReplicationMode} actors={_lastActorsSent}/{_actors.Count} out={_outKbps:0.0} KB/s");
+        }
+    }
+
+    private ActorSnapshot[] BuildActorsFor(ServerPlayer player)
+    {
+        if (ReplicationMode == ReplicationMode.Baseline)
+        {
+            var all = new ActorSnapshot[_actors.Count];
+            for (int i = 0; i < _actors.Count; i++)
+            {
+                ServerActor actor = _actors[i];
+                all[i] = new ActorSnapshot(actor.Id, actor.Position, actor.YawQ,
+                    (byte)((actor.Static ? ActorFlags.Static : ActorFlags.Dynamic) | (actor.Static ? 0 : ActorFlags.Moving)));
+            }
+            return all;
+        }
+
+        var relevant = new List<ActorSnapshot>(16);
+        Vec3 playerPos = player.State.Position;
+        double playerYaw = player.State.YawQ * (2.0 * Math.PI / 65536.0);
+        double forwardX = -Math.Sin(playerYaw);
+        double forwardY = Math.Cos(playerYaw);
+
+        (int cellX, int cellY) = ReplicationGrid.Cell(playerPos);
+        var candidates = new List<ServerActor>(64);
+        for (int x = cellX - 3; x <= cellX + 3; x++)
+        for (int y = cellY - 3; y <= cellY + 3; y++)
+            if (_actorCells.TryGetValue((x, y), out List<ServerActor> list))
+                candidates.AddRange(list);
+
+        foreach (ServerActor actor in candidates)
+        {
+            double dx = actor.Position.X - playerPos.X;
+            double dy = actor.Position.Y - playerPos.Y;
+            double distance = Math.Sqrt(dx * dx + dy * dy);
+            if (distance > 32.0) continue;
+
+            // Unreal-style IsNetRelevantFor: distance + view direction.
+            double dot = distance < 0.01 ? 1 : (dx * forwardX + dy * forwardY) / distance;
+            if (dot < -0.55 && distance > 8.0) continue;
+
+            if (actor.Static)
+            {
+                if (player.SentStaticActors.Add(actor.Id))
+                    relevant.Add(new ActorSnapshot(actor.Id, actor.Position, actor.YawQ, ActorFlags.Static));
+                continue;
+            }
+
+            int minTicks = distance < 15.0 ? 3 : 6;
+            if (player.LastActorVersion.TryGetValue(actor.Id, out uint version) &&
+                version == actor.Version &&
+                _tick - player.LastActorTick.GetValueOrDefault(actor.Id) < minTicks)
+                continue;
+            if (_tick - player.LastActorTick.GetValueOrDefault(actor.Id) < minTicks)
+                continue;
+
+            player.LastActorVersion[actor.Id] = actor.Version;
+            player.LastActorTick[actor.Id] = _tick;
+            relevant.Add(new ActorSnapshot(actor.Id, actor.Position, actor.YawQ,
+                ActorFlags.Dynamic | ActorFlags.Moving));
+        }
+        return relevant.ToArray();
+    }
+
+    private void SendStats()
+    {
+        var stats = new StatsPacket(_outKbps, (byte)ReplicationMode, (ushort)_lastActorsSent,
+            (byte)_players.Count, (uint)Math.Min(_bytesTotal, uint.MaxValue));
+        byte[] data = Wire.SerializeStats(stats);
         foreach (ServerPlayer player in _players.Values)
             Send(data, player.Endpoint);
     }

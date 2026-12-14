@@ -27,6 +27,7 @@ public sealed class NetClient : IDisposable
     {
         public uint Tick;
         public PlayerSnapshot[] Players = Array.Empty<PlayerSnapshot>();
+        public ActorSnapshot[] Actors = Array.Empty<ActorSnapshot>();
     }
 
     private readonly UdpClient _socket;
@@ -60,6 +61,10 @@ public sealed class NetClient : IDisposable
     public uint LastAck { get; private set; }
     public byte LastServerEvents { get; private set; }
     public uint LatestServerTick { get; private set; }
+    public double ServerKbps { get; private set; }
+    public int ServerActorsSent { get; private set; }
+    public ReplicationMode ServerReplicationMode { get; private set; } = ReplicationMode.Optimized;
+    public int LastSnapshotBytes { get; private set; }
     public PlayerState Predicted { get; private set; }
     public PlayerState Authoritative { get; private set; }
     public bool HasState { get; private set; }
@@ -232,18 +237,18 @@ public sealed class NetClient : IDisposable
                 }
                 case PacketType.Snapshot:
                 {
-                    uint tick = reader.ReadUInt32();
-                    int count = reader.ReadByte();
-                    var players = new PlayerSnapshot[count];
-                    for (int i = 0; i < count; i++)
-                    {
-                        byte id = reader.ReadByte();
-                        uint ack = reader.ReadUInt32();
-                        PlayerState state = Wire.ReadState(reader);
-                        byte events = reader.ReadByte();
-                        players[i] = new PlayerSnapshot(id, ack, state, events);
-                    }
-                    AcceptSnapshot(tick, players);
+                    SnapshotPacket snapshot = Wire.ReadSnapshot(reader);
+                    LastSnapshotBytes = data.Length;
+                    AcceptSnapshot(snapshot);
+                    break;
+                }
+                case PacketType.Stats:
+                {
+                    ServerKbps = reader.ReadDouble();
+                    ServerReplicationMode = (ReplicationMode)reader.ReadByte();
+                    ServerActorsSent = reader.ReadUInt16();
+                    reader.ReadByte();
+                    reader.ReadUInt32();
                     break;
                 }
                 case PacketType.Pong:
@@ -261,13 +266,15 @@ public sealed class NetClient : IDisposable
         }
     }
 
-    private void AcceptSnapshot(uint tick, PlayerSnapshot[] players)
+    private void AcceptSnapshot(SnapshotPacket snapshot)
     {
+        uint tick = snapshot.ServerTick;
+        PlayerSnapshot[] players = snapshot.Players;
         if (tick > LatestServerTick) LatestServerTick = tick;
 
         if (_frames.Count == 0 || tick > _frames[^1].Tick)
         {
-            _frames.Add(new SnapshotFrame { Tick = tick, Players = players });
+            _frames.Add(new SnapshotFrame { Tick = tick, Players = players, Actors = snapshot.Actors });
             if (_frames.Count > 48) _frames.RemoveAt(0);
         }
 
@@ -300,6 +307,18 @@ public sealed class NetClient : IDisposable
             Predicted = local.State;
             _history.Clear();
         }
+    }
+
+    public void RequestReplicationToggle(ReplicationMode mode)
+    {
+        if (!_running || !HasWelcome) return;
+        SendRaw(Wire.SerializeReplicationToggle(new ReplicationTogglePacket((byte)mode)));
+    }
+
+    public ActorSnapshot[] GetActorStates()
+    {
+        if (_frames.Count == 0) return Array.Empty<ActorSnapshot>();
+        return _frames[^1].Actors;
     }
 
     private void Reconcile(PlayerSnapshot snapshot)

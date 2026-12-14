@@ -54,6 +54,10 @@ public sealed class NetworkService
             Server.Log = LogNet;
             Server.PlayerJoined = (id, name) => Log.Message($"NET: игрок #{id} ({name}) вошёл\n");
             Server.PlayerLeft = (id, reason) => Log.Message($"NET: игрок #{id} вышел ({reason})\n");
+            string requested = Environment.GetEnvironmentVariable("MP_REPLICATION");
+            if (!string.IsNullOrWhiteSpace(requested) &&
+                Enum.TryParse(requested, true, out ReplicationMode mode))
+                Server.ReplicationMode = mode;
             Pending = NetPendingMode.Host;
             PendingPort = port;
             PendingHost = "127.0.0.1";
